@@ -1,0 +1,483 @@
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import '../data/layanan_lokasi.dart';
+import '../model/pengiriman.dart';
+
+class DetailPengirimanPage extends StatefulWidget {
+  final Pengiriman pengiriman;
+
+  const DetailPengirimanPage({super.key, required this.pengiriman});
+
+  @override
+  State<DetailPengirimanPage> createState() => _DetailPengirimanPageState();
+}
+
+class _DetailPengirimanPageState extends State<DetailPengirimanPage> {
+  final _layananLokasi = LayananLokasi();
+  final _picker = ImagePicker();
+  bool _sedangBacaLokasi = false;
+
+  String _formatTanggalIndonesia(DateTime dt) {
+    const namaBulan = [
+      '',
+      'Januari',
+      'Februari',
+      'Maret',
+      'April',
+      'Mei',
+      'Juni',
+      'Juli',
+      'Agustus',
+      'September',
+      'Oktober',
+      'November',
+      'Desember',
+    ];
+    final bulan = (dt.month >= 1 && dt.month <= 12)
+        ? namaBulan[dt.month]
+        : '${dt.month}';
+    return '${dt.day} $bulan ${dt.year}';
+  }
+
+  String _formatRupiah(double nilai) {
+    final str = nilai.toStringAsFixed(0);
+    final regExp = RegExp(r'\B(?=(\d{3})+(?!\d))');
+    return 'Rp${str.replaceAllMapped(regExp, (m) => '.')}';
+  }
+
+  Widget _baris(
+    String label,
+    String nilai, {
+    bool isBold = false,
+    bool showDivider = true,
+  }) {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(fontSize: 13, color: Color(0xFF374151)),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Text(
+                  nilai,
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: isBold ? FontWeight.bold : FontWeight.w500,
+                    color: Colors.black,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (showDivider)
+          const Divider(height: 1, thickness: 1, color: Color(0xFFF3F4F6)),
+      ],
+    );
+  }
+
+  Widget _buildSectionCard({
+    required String title,
+    required List<Widget> children,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: Colors.black, width: 1.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: const BoxDecoration(
+              color: Color(0xFFF3F4F6),
+              border: Border(
+                bottom: BorderSide(color: Colors.black, width: 1.5),
+              ),
+            ),
+            child: Text(
+              title,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF374151),
+                letterSpacing: 0.5,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+            child: Column(children: children),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _tandaiDiterima() async {
+    setState(() => _sedangBacaLokasi = true);
+    try {
+      final pos = await _layananLokasi.posisiSekarang();
+      if (!mounted) return;
+      setState(() {
+        widget.pengiriman.catatSerahTerima(
+          latitude: pos.latitude,
+          longitude: pos.longitude,
+        );
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Status diubah menjadi Diterima '
+            '(${pos.latitude.toStringAsFixed(5)}, ${pos.longitude.toStringAsFixed(5)})',
+          ),
+        ),
+      );
+    } on LokasiDitolak catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.pesan)));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Gagal membaca lokasi: $e')));
+    } finally {
+      if (mounted) {
+        setState(() => _sedangBacaLokasi = false);
+      }
+    }
+  }
+
+  Future<void> _ambilFoto(ImageSource sumber) async {
+    try {
+      final XFile? file = await _picker.pickImage(
+        source: sumber,
+        maxWidth: 1280,
+        imageQuality: 85,
+      );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        widget.pengiriman.fotoBuktiBytes = bytes;
+        widget.pengiriman.namaFotoBukti = file.name;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Foto bukti ${file.name} berhasil ditambahkan')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Gagal mengambil foto: $e')));
+    }
+  }
+
+  Future<void> _konfirmasiHapus(BuildContext context) async {
+    final setuju = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text(
+          'Konfirmasi Hapus',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        content: Text(
+          'Apakah Anda yakin ingin menghapus pengiriman dengan nomor resi ${widget.pengiriman.resi}?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal', style: TextStyle(color: Colors.black87)),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (setuju == true && context.mounted) {
+      Navigator.pop(context, 'HAPUS');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pengiriman = widget.pengiriman;
+    final adaKoordinat =
+        pengiriman.latitudeDiterima != null &&
+        pengiriman.longitudeDiterima != null;
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF9FAFB),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: true,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Colors.black),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: const Text(
+          'Detail Pengiriman',
+          style: TextStyle(
+            color: Colors.black,
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.delete_outline, color: Colors.red),
+            tooltip: 'Hapus Pengiriman',
+            onPressed: () => _konfirmasiHapus(context),
+          ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildSectionCard(
+              title: 'NOMOR RESI & STATUS TERKINI',
+              children: [
+                _baris('Nomor Resi:', pengiriman.resi, isBold: true),
+                _baris(
+                  'Status:',
+                  pengiriman.status,
+                  isBold: true,
+                  showDivider: adaKoordinat,
+                ),
+                if (adaKoordinat)
+                  _baris(
+                    'Koordinat Diterima:',
+                    '${pengiriman.latitudeDiterima!.toStringAsFixed(6)}, '
+                        '${pengiriman.longitudeDiterima!.toStringAsFixed(6)}',
+                    showDivider: false,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            _buildSectionCard(
+              title: 'TANGGAL KIRIM & ESTIMASI TIBA',
+              children: [
+                _baris(
+                  'Tanggal Kirim:',
+                  _formatTanggalIndonesia(pengiriman.tanggalKirim),
+                ),
+                _baris('Gudang Asal:', pengiriman.asal.nama),
+                _baris('Kota Tujuan:', pengiriman.kotaTujuan),
+                _baris('Estimasi Tiba:', '-', showDivider: false),
+              ],
+            ),
+            const SizedBox(height: 16),
+            _buildSectionCard(
+              title: 'RINCIAN BARANG & NILAI KIRIMAN',
+              children: [
+                _baris('Kode Barang:', pengiriman.barang.kode),
+                _baris('Nama Barang:', pengiriman.barang.nama, isBold: true),
+                if (pengiriman.barang.beratKg > 0)
+                  _baris('Berat Barang:', '${pengiriman.barang.beratKg} kg'),
+                _baris('Jumlah:', '${pengiriman.jumlah}'),
+                _baris(
+                  'Nilai Barang:',
+                  _formatRupiah(pengiriman.nilaiBarang),
+                  isBold: true,
+                  showDivider: false,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            _buildSectionCard(
+              title: 'BUKTI SERAH TERIMA',
+              children: [
+                if (pengiriman.fotoBuktiBytes != null) ...[
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: Image.memory(
+                      pengiriman.fotoBuktiBytes!,
+                      height: 220,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    pengiriman.namaFotoBukti ?? 'Foto bukti',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF4B5563),
+                    ),
+                  ),
+                ] else
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      'Belum ada foto bukti serah terima',
+                      style: TextStyle(color: Color(0xFF6B7280), fontSize: 13),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.black,
+                          side: const BorderSide(color: Colors.black),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                        onPressed: () => _ambilFoto(ImageSource.camera),
+                        icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                        label: const Text('Kamera'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.black,
+                          side: const BorderSide(color: Colors.black),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                        onPressed: () => _ambilFoto(ImageSource.gallery),
+                        icon: const Icon(
+                          Icons.photo_library_outlined,
+                          size: 18,
+                        ),
+                        label: const Text('Galeri'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+              ],
+            ),
+            const SizedBox(height: 24),
+            if (pengiriman.status != 'Diterima') ...[
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF15803D),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    elevation: 0,
+                  ),
+                  onPressed: _sedangBacaLokasi ? null : _tandaiDiterima,
+                  icon: _sedangBacaLokasi
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.where_to_vote_outlined, size: 18),
+                  label: const Text(
+                    'TANDAI DITERIMA & CATAT LOKASI',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.black,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  elevation: 0,
+                ),
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(
+                  Icons.arrow_back,
+                  color: Colors.white,
+                  size: 18,
+                ),
+                label: const Text(
+                  'KEMBALI KE DAFTAR',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 0.5,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.red,
+                  side: const BorderSide(color: Colors.red, width: 1.5),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+                onPressed: () => _konfirmasiHapus(context),
+                icon: const Icon(
+                  Icons.delete_outline,
+                  color: Colors.red,
+                  size: 18,
+                ),
+                label: const Text(
+                  'HAPUS PENGIRIMAN',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 0.5,
+                    color: Colors.red,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
