@@ -13,6 +13,7 @@ import 'package:silog_app/model/pelanggan.dart';
 import 'package:silog_app/model/pengiriman.dart';
 import 'package:silog_app/model/stok.dart';
 import 'package:silog_app/tampilan/dashboard_page.dart';
+import 'package:silog_app/tampilan/main_shell_page.dart';
 import 'package:silog_app/tampilan/peta_armada_page.dart';
 import 'package:silog_app/tampilan/profil_pengaturan_page.dart';
 import 'package:silog_app/widget/grafik_distribusi_card.dart';
@@ -627,5 +628,84 @@ void main() {
         expect(tester.widget<FilterChip>(chipTitik).selected, isFalse);
       },
     );
+  });
+
+  group('MainShellPage', () {
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      testWidgets(
+        'perpindahan 4 tab NavigationBar mulus di mode $mode (390x844)',
+        (tester) async {
+          tester.view.physicalSize = const Size(390, 844);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+
+          final data = DataDashboard(
+            namaPetugas: 'Dika',
+            kodeGudang: 'GD-BDG',
+            daftarPengiriman: [
+              _buatPengiriman(resi: 'SLG-2026-0001', status: 'Diterima'),
+            ],
+            daftarStok: const [],
+          );
+
+          await tester.pumpWidget(
+            MaterialApp(
+              themeMode: mode,
+              theme: ThemeData.light(useMaterial3: true),
+              darkTheme: ThemeData.dark(useMaterial3: true),
+              home: MainShellPage(
+                modeGelap: mode == ThemeMode.dark,
+                onUbahModeGelap: (_) {},
+                sumberDataDashboard: () async => data,
+                halamanPengiriman: const Scaffold(
+                  body: Center(child: Text('Stub Pengiriman')),
+                ),
+                halamanStok: const Scaffold(
+                  body: Center(child: Text('Stub Stok')),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.byType(NavigationBar), findsOneWidget);
+          expect(find.byType(NavigationDestination), findsNWidgets(4));
+          expect(find.text('Beranda'), findsOneWidget);
+          expect(find.text('Pengiriman'), findsOneWidget);
+          expect(find.text('Stok'), findsOneWidget);
+          expect(find.text('Layanan'), findsOneWidget);
+          expect(find.text('Total Pengiriman'), findsOneWidget);
+
+          await tester.tap(find.text('Pengiriman'));
+          await tester.pumpAndSettle();
+          expect(find.text('Stub Pengiriman'), findsOneWidget);
+
+          await tester.tap(find.text('Stok'));
+          await tester.pumpAndSettle();
+          expect(find.text('Stub Stok'), findsOneWidget);
+
+          await tester.tap(find.text('Layanan'));
+          await tester.pumpAndSettle();
+          expect(find.text('Peta Armada'), findsOneWidget);
+          expect(find.text('Order Layanan Web'), findsOneWidget);
+          expect(find.text('Simulasi Tarif Multi-Moda'), findsOneWidget);
+          expect(find.text('Pindai Kode Barang'), findsOneWidget);
+          expect(find.text('Profil & Keamanan Token'), findsOneWidget);
+
+          await tester.ensureVisible(find.text('Simulasi Tarif Multi-Moda'));
+          await tester.tap(find.text('Simulasi Tarif Multi-Moda'));
+          await tester.pumpAndSettle();
+          expect(
+            find.textContaining('Integrasi Simulasi Multi-Moda'),
+            findsOneWidget,
+          );
+          await tester.tap(find.widgetWithText(FilledButton, 'Kembali'));
+          await tester.pumpAndSettle();
+          expect(find.text('Simulasi Tarif Multi-Moda'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
   });
 }
