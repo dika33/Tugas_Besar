@@ -1,6 +1,29 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:silog_app/data/penyimpanan_aman.dart';
+import 'package:silog_app/model/barang.dart';
+import 'package:silog_app/model/gudang.dart';
+import 'package:silog_app/model/pengiriman.dart';
+import 'package:silog_app/widget/grafik_distribusi_card.dart';
+
+Pengiriman _buatPengiriman({
+  required String resi,
+  required String status,
+  String tujuan = 'Surabaya',
+  double harga = 100000,
+  int jumlah = 1,
+}) {
+  return Pengiriman(
+    resi: resi,
+    asal: Gudang(kode: 'GD-BDG', nama: 'Gudang Utama Bandung', kota: 'Bandung'),
+    kotaTujuan: tujuan,
+    barang: Barang(kode: 'B-01', nama: 'Barang Uji', hargaSatuan: harga),
+    jumlah: jumlah,
+    tanggalKirim: DateTime(2026, 9, 10),
+    status: status,
+  );
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -53,5 +76,101 @@ void main() {
       );
       expect(PenyimpananAman.isApiBaseHttps, isTrue);
     });
+  });
+
+  group('RingkasanDistribusi', () {
+    test('menghitung jumlah dan persentase status pengiriman', () {
+      final daftar = [
+        _buatPengiriman(resi: 'SLG-2026-0001', status: 'Menunggu Pickup'),
+        _buatPengiriman(resi: 'SLG-2026-0002', status: 'Dalam Perjalanan'),
+        _buatPengiriman(resi: 'SLG-2026-0003', status: 'Diterima'),
+        _buatPengiriman(resi: 'SLG-2026-0004', status: 'Diterima'),
+        _buatPengiriman(resi: 'SLG-2026-0005', status: 'Draft'),
+      ];
+
+      final r = RingkasanDistribusi.dariData(
+        daftarPengiriman: daftar,
+        totalStok: 250,
+        kapasitasGudang: 1000,
+      );
+
+      expect(r.totalPengiriman, equals(5));
+      expect(r.menungguPickup, equals(1));
+      expect(r.dalamPerjalanan, equals(1));
+      expect(r.diterima, equals(2));
+      expect(r.lainnya, equals(1));
+      expect(r.persentaseStatus(r.diterima), closeTo(0.4, 0.0001));
+      expect(r.persenStatus(r.diterima), equals(40));
+      expect(r.rasioOkupansiGudang, closeTo(0.25, 0.0001));
+      expect(r.persenOkupansiGudang, equals(25));
+    });
+
+    test('mengembalikan 0 tanpa NaN saat data pengiriman dan kapasitas kosong', () {
+      final r = RingkasanDistribusi.dariData(
+        daftarPengiriman: const [],
+        totalStok: 0,
+        kapasitasGudang: 0,
+      );
+
+      expect(r.totalPengiriman, equals(0));
+      expect(r.persentaseStatus(0), equals(0.0));
+      expect(r.persenStatus(0), equals(0));
+      expect(r.rasioOkupansiGudang, equals(0.0));
+      expect(r.persenOkupansiGudang, equals(0));
+    });
+
+    test('membatasi okupansi gudang maksimal 100 persen saat melebihi kapasitas', () {
+      final r = RingkasanDistribusi.dariData(
+        daftarPengiriman: const [],
+        totalStok: 1500,
+        kapasitasGudang: 1000,
+      );
+
+      expect(r.rasioOkupansiGudang, equals(1.0));
+      expect(r.persenOkupansiGudang, equals(100));
+    });
+  });
+
+  group('GrafikDistribusiCard', () {
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      testWidgets('tampil rapi tanpa overflow di mode $mode (390x844)', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final ringkasan = RingkasanDistribusi.dariData(
+          daftarPengiriman: [
+            _buatPengiriman(resi: 'SLG-2026-0001', status: 'Menunggu Pickup'),
+            _buatPengiriman(resi: 'SLG-2026-0002', status: 'Dalam Perjalanan'),
+            _buatPengiriman(resi: 'SLG-2026-0003', status: 'Diterima'),
+          ],
+          totalStok: 420,
+          kapasitasGudang: 1000,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            themeMode: mode,
+            theme: ThemeData.light(useMaterial3: true),
+            darkTheme: ThemeData.dark(useMaterial3: true),
+            home: Scaffold(
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: GrafikDistribusiCard(ringkasan: ringkasan),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AnimatedFractionallySizedBox), findsNWidgets(4));
+        expect(find.textContaining('33%'), findsNWidgets(3));
+        expect(find.textContaining('42%'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 }
