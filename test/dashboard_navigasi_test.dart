@@ -6,6 +6,7 @@ import 'package:silog_app/model/barang.dart';
 import 'package:silog_app/model/gudang.dart';
 import 'package:silog_app/model/pengiriman.dart';
 import 'package:silog_app/widget/grafik_distribusi_card.dart';
+import 'package:silog_app/widget/kartu_pengiriman.dart';
 
 Pengiriman _buatPengiriman({
   required String resi,
@@ -170,6 +171,48 @@ void main() {
         expect(find.textContaining('33%'), findsNWidgets(3));
         expect(find.textContaining('42%'), findsOneWidget);
         expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
+  group('KartuPengiriman', () {
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      testWidgets('adaptif mode $mode tanpa overflow dan memanggil onTap', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        var ditekan = false;
+        final item = _buatPengiriman(
+          resi: 'SLG-2026-9999',
+          status: 'Tiba di Kota Tujuan',
+          tujuan: 'Bandar Lampung Selatan',
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            themeMode: mode,
+            theme: ThemeData.light(useMaterial3: true),
+            darkTheme: ThemeData.dark(useMaterial3: true),
+            home: Scaffold(
+              body: KartuPengiriman(
+                pengiriman: item,
+                onTap: () => ditekan = true,
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('SLG-2026-9999'), findsOneWidget);
+        expect(find.text('Tiba di Kota Tujuan'), findsOneWidget);
+        expect(find.text('Bandung - Bandar Lampung Selatan'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.byType(KartuPengiriman));
+        expect(ditekan, isTrue);
       });
     }
   });
