@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:silog_app/data/penyimpanan_aman.dart';
+import 'package:silog_app/data/preferensi.dart';
 import 'package:silog_app/model/barang.dart';
 import 'package:silog_app/model/gudang.dart';
 import 'package:silog_app/model/pengiriman.dart';
+import 'package:silog_app/tampilan/profil_pengaturan_page.dart';
 import 'package:silog_app/widget/grafik_distribusi_card.dart';
 import 'package:silog_app/widget/kartu_pengiriman.dart';
 
@@ -215,5 +218,88 @@ void main() {
         expect(ditekan, isTrue);
       });
     }
+  });
+
+  group('ProfilPengaturanPage', () {
+    setUp(() {
+      SharedPreferences.setMockInitialValues({'gudang_terakhir': 'GD-BDG'});
+      FlutterSecureStorage.setMockInitialValues({});
+    });
+
+    testWidgets('simpan profil, toggle mode gelap, serta simpan dan hapus token', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      bool? modeGelapBaru;
+      var profilDiubah = false;
+      final pref = Preferensi();
+      const penyimpanan = PenyimpananAman();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.light(useMaterial3: true),
+          home: ProfilPengaturanPage(
+            modeGelap: false,
+            onUbahModeGelap: (v) => modeGelapBaru = v,
+            preferensi: pref,
+            penyimpananAman: penyimpanan,
+            onProfilDiubah: () => profilDiubah = true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Awal belum ada token & endpoint HTTPS tampil
+      expect(find.text('Belum Ada Token Sesi'), findsOneWidget);
+      expect(find.text(PenyimpananAman.apiBase), findsOneWidget);
+
+      // Ubah dan simpan nama petugas
+      await tester.enterText(
+        find.byKey(const Key('field_nama_petugas')),
+        'Dika Pratama',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Simpan Profil'));
+      await tester.pumpAndSettle();
+
+      expect(await pref.ambilPetugas(), equals('Dika Pratama'));
+      expect(profilDiubah, isTrue);
+
+      // Toggle mode gelap
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      expect(modeGelapBaru, isTrue);
+
+      // Simpan token sesi terenkripsi
+      await tester.ensureVisible(find.byKey(const Key('field_token_sesi')));
+      await tester.enterText(
+        find.byKey(const Key('field_token_sesi')),
+        'slg_token_aman_2026',
+      );
+      await tester.ensureVisible(
+        find.widgetWithText(FilledButton, 'Simpan Token'),
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Simpan Token'));
+      await tester.pumpAndSettle();
+
+      expect(await penyimpanan.ambilToken(), equals('slg_token_aman_2026'));
+      expect(find.text('Tersimpan & Terenkripsi'), findsOneWidget);
+
+      // Hapus token sesi dengan dialog konfirmasi
+      await tester.ensureVisible(
+        find.widgetWithText(OutlinedButton, 'Hapus Token'),
+      );
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Hapus Token'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Hapus'));
+      await tester.pumpAndSettle();
+
+      expect(await penyimpanan.ambilToken(), isNull);
+      expect(find.text('Belum Ada Token Sesi'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }
