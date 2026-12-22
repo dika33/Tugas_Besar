@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -8,12 +9,19 @@ import 'package:silog_app/data/penyimpanan_aman.dart';
 import 'package:silog_app/data/preferensi.dart';
 import 'package:silog_app/model/barang.dart';
 import 'package:silog_app/model/gudang.dart';
+import 'package:silog_app/model/pelanggan.dart';
 import 'package:silog_app/model/pengiriman.dart';
 import 'package:silog_app/model/stok.dart';
 import 'package:silog_app/tampilan/dashboard_page.dart';
+import 'package:silog_app/tampilan/peta_armada_page.dart';
 import 'package:silog_app/tampilan/profil_pengaturan_page.dart';
 import 'package:silog_app/widget/grafik_distribusi_card.dart';
 import 'package:silog_app/widget/kartu_pengiriman.dart';
+
+// 1x1 PNG transparan valid untuk pengujian pratinjau foto bukti.
+final _png1x1Bytes = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+);
 
 Pengiriman _buatPengiriman({
   required String resi,
@@ -489,5 +497,135 @@ void main() {
       expect(percobaan, equals(2));
       expect(tester.takeException(), isNull);
     });
+  });
+
+  group('PetaArmadaPage & DetailTitikDiterimaSheet', () {
+    testWidgets(
+      'DetailTitikDiterimaSheet menampilkan detail lengkap dan fallback tanpa foto/penerima',
+      (tester) async {
+        final pengiriman = _buatPengiriman(
+          resi: 'SLG-2026-0101',
+          status: 'Diterima',
+        )
+          ..latitudeDiterima = -6.917464
+          ..longitudeDiterima = 107.619123;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: DetailTitikDiterimaSheet(
+                pengiriman: pengiriman,
+                jarakKm: 6.25,
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('SLG-2026-0101'), findsOneWidget);
+        expect(find.text('Barang Uji'), findsOneWidget);
+        expect(find.text('Belum dicatat'), findsOneWidget);
+        expect(find.text('-6.917464, 107.619123'), findsOneWidget);
+        expect(
+          find.text('Foto bukti serah terima belum diunggah'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('6.25 km'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'DetailTitikDiterimaSheet menampilkan nama penerima dan pratinjau Image foto bukti',
+      (tester) async {
+        final pengiriman = Pengiriman(
+          resi: 'SLG-2026-0102',
+          asal: Gudang(
+            kode: 'GD-BDG',
+            nama: 'Gudang Utama Bandung',
+            kota: 'Bandung',
+          ),
+          kotaTujuan: 'Bandung',
+          barang: Barang(
+            kode: 'B-99',
+            nama: 'Paket Elektronik',
+            hargaSatuan: 900000,
+          ),
+          jumlah: 2,
+          tanggalKirim: DateTime(2026, 9, 10),
+          status: 'Diterima',
+          pelanggan: Pelanggan(
+            kode: 'P-01',
+            nama: 'Siti Rahma',
+            telepon: '081234567890',
+            alamat: 'Jl. Dago No. 10, Bandung',
+          ),
+        )
+          ..latitudeDiterima = -6.885123
+          ..longitudeDiterima = 107.613456
+          ..fotoBuktiBytes = _png1x1Bytes
+          ..namaFotoBukti = 'bukti_serah_terima.png';
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: DetailTitikDiterimaSheet(
+                pengiriman: pengiriman,
+                jarakKm: 4.5,
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('SLG-2026-0102'), findsOneWidget);
+        expect(find.text('Siti Rahma'), findsOneWidget);
+        expect(find.text('bukti_serah_terima.png'), findsOneWidget);
+        expect(find.byType(Image), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'FilterChip layer di PetaArmadaPage tampil dan dapat di-toggle (390x844)',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final diterima = _buatPengiriman(
+          resi: 'SLG-2026-0201',
+          status: 'Diterima',
+        )
+          ..latitudeDiterima = -6.917464
+          ..longitudeDiterima = 107.619123;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PetaArmadaPage(daftarPengiriman: [diterima]),
+          ),
+        );
+
+        final chipGudang = find.widgetWithText(FilterChip, 'Gudang');
+        final chipArmada = find.widgetWithText(FilterChip, 'Armada Saya');
+        final chipTitik = find.widgetWithText(FilterChip, 'Titik Diterima (1)');
+
+        expect(chipGudang, findsOneWidget);
+        expect(chipArmada, findsOneWidget);
+        expect(chipTitik, findsOneWidget);
+
+        expect(tester.widget<FilterChip>(chipGudang).selected, isTrue);
+        await tester.tap(chipGudang);
+        await tester.pump();
+        expect(tester.widget<FilterChip>(chipGudang).selected, isFalse);
+
+        await tester.tap(chipArmada);
+        await tester.pump();
+        expect(tester.widget<FilterChip>(chipArmada).selected, isFalse);
+
+        await tester.tap(chipTitik);
+        await tester.pump();
+        expect(tester.widget<FilterChip>(chipTitik).selected, isFalse);
+      },
+    );
   });
 }
