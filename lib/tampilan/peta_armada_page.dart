@@ -243,37 +243,44 @@ class _PetaArmadaPageState extends State<PetaArmadaPage> {
                           child: Semantics(
                             button: true,
                             label: 'Detail titik serah terima ${p.resi}',
-                            child: GestureDetector(
-                              onTap: () => _tampilkanDetailTitik(p),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.location_on,
-                                    size: 32,
-                                    color: warnaHijau,
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(6),
+                                onTap: () => _tampilkanDetailTitik(p),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.location_on,
+                                      size: 32,
+                                      color: warnaHijau,
                                     ),
-                                    decoration: BoxDecoration(
-                                      color: warnaPanel,
-                                      borderRadius: BorderRadius.circular(4),
-                                      border: Border.all(color: warnaHijau),
-                                    ),
-                                    child: Text(
-                                      p.resi,
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w700,
-                                        color: warnaTeksUtama,
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
                                       ),
-                                      overflow: TextOverflow.ellipsis,
+                                      decoration: BoxDecoration(
+                                        color: warnaPanel,
+                                        borderRadius: BorderRadius.circular(4),
+                                        border: Border.all(color: warnaHijau),
+                                      ),
+                                      child: Text(
+                                        p.resi,
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          color: warnaTeksUtama,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -281,10 +288,10 @@ class _PetaArmadaPageState extends State<PetaArmadaPage> {
                       ),
                   ],
                 ),
-                const RichAttributionWidget(
-                  attributions: [
-                    TextSourceAttribution('OpenStreetMap contributors'),
-                  ],
+                SimpleAttributionLayer.singleLink(
+                  text: '© OpenStreetMap contributors',
+                  backgroundColor: warnaPanel,
+                  foregroundColor: warnaTeksSekunder,
                 ),
               ],
             ),
@@ -309,13 +316,18 @@ class _PetaArmadaPageState extends State<PetaArmadaPage> {
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                         color: warnaTeksUtama,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       'Ketelitian: ${_ketelitian?.toStringAsFixed(0)} m | '
                       'Jarak dari gudang: ${(jarak! / 1000).toStringAsFixed(2)} km',
-                      style: TextStyle(fontSize: 12, color: warnaTeksSekunder),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: warnaTeksSekunder,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 10),
@@ -411,6 +423,7 @@ class DetailTitikDiterimaSheet extends StatelessWidget {
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
                 color: warnaNilai,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),

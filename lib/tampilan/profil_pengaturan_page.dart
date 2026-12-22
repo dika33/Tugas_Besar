@@ -536,9 +536,17 @@ class _ProfilPengaturanPageState extends State<ProfilPengaturanPage> {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                'Disimpan melalui flutter_secure_storage, terpisah dari SharedPreferences.',
+                                'Disimpan terenkripsi di perangkat, terpisah dari pengaturan biasa.',
                                 style: TextStyle(
                                   fontSize: 13,
+                                  color: warnaTeksSekunder,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Penyimpanan: flutter_secure_storage',
+                                style: TextStyle(
+                                  fontSize: 11,
                                   color: warnaTeksSekunder,
                                 ),
                               ),
@@ -728,10 +736,18 @@ class _ProfilPengaturanPageState extends State<ProfilPengaturanPage> {
                                         const SizedBox(height: 2),
                                         Text(
                                           isHttps
-                                              ? 'Protokol HTTPS aktif (konfigurasi via --dart-define=API_BASE)'
+                                              ? 'Koneksi HTTPS aktif'
                                               : 'Peringatan: alamat API belum memakai HTTPS',
                                           style: TextStyle(
                                             fontSize: 12,
+                                            color: warnaTeksSekunder,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          'Konfigurasi: --dart-define=API_BASE',
+                                          style: TextStyle(
+                                            fontSize: 11,
                                             color: warnaTeksSekunder,
                                           ),
                                         ),

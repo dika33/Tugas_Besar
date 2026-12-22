@@ -197,14 +197,104 @@ class _LayananPetaTab extends StatelessWidget {
     required this.onBukaProfil,
   });
 
-  Widget _itemMenu({
+  Widget _tileMenu({
     required BuildContext context,
     required IconData ikon,
     required String judul,
     required String deskripsi,
     required VoidCallback onTap,
     String? badge,
+    bool unggulan = false,
   }) {
+    final gelap = Theme.of(context).brightness == Brightness.dark;
+    final warnaTeksUtama = gelap
+        ? const Color(0xFFF8FAFC)
+        : const Color(0xFF0F172A);
+    final warnaTeksSekunder = gelap
+        ? const Color(0xFF94A3B8)
+        : const Color(0xFF475569);
+    final warnaAksen = gelap
+        ? const Color(0xFF60A5FA)
+        : const Color(0xFF1D4ED8);
+    final warnaAksenLatar = unggulan
+        ? (gelap ? const Color(0xFF1E3A8A) : const Color(0xFFDBEAFE))
+        : (gelap ? const Color(0xFF172554) : const Color(0xFFEFF6FF));
+
+    return ListTile(
+      contentPadding: EdgeInsets.symmetric(
+        horizontal: 14,
+        vertical: unggulan ? 10 : 6,
+      ),
+      leading: Container(
+        width: unggulan ? 44 : 40,
+        height: unggulan ? 44 : 40,
+        decoration: BoxDecoration(
+          color: warnaAksenLatar,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Icon(ikon, size: unggulan ? 24 : 21, color: warnaAksen),
+      ),
+      title: Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            judul,
+            style: TextStyle(
+              fontSize: unggulan ? 16 : 14,
+              fontWeight: FontWeight.w700,
+              color: warnaTeksUtama,
+            ),
+          ),
+          if (badge != null)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: gelap
+                    ? const Color(0xFF1F2937)
+                    : const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text(
+                badge,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: warnaTeksSekunder,
+                ),
+              ),
+            ),
+        ],
+      ),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Text(
+          deskripsi,
+          style: TextStyle(fontSize: 12, color: warnaTeksSekunder),
+        ),
+      ),
+      trailing: Icon(Icons.chevron_right, color: warnaTeksSekunder),
+      onTap: onTap,
+    );
+  }
+
+  Widget _judulBagian(String teks, Color warna) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(
+        teks,
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: warna,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final gelap = Theme.of(context).brightness == Brightness.dark;
     final warnaKartu = gelap ? const Color(0xFF111827) : Colors.white;
     final warnaBorder = gelap
@@ -216,83 +306,12 @@ class _LayananPetaTab extends StatelessWidget {
     final warnaTeksSekunder = gelap
         ? const Color(0xFF94A3B8)
         : const Color(0xFF475569);
-    final warnaAksen = gelap
-        ? const Color(0xFF60A5FA)
-        : const Color(0xFF1D4ED8);
-    final warnaAksenLatar = gelap
+    final warnaUnggulanLatar = gelap
         ? const Color(0xFF172554)
         : const Color(0xFFEFF6FF);
-
-    return Material(
-      color: warnaKartu,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
-        side: BorderSide(color: warnaBorder),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        leading: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: warnaAksenLatar,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Icon(ikon, size: 22, color: warnaAksen),
-        ),
-        title: Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(
-              judul,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: warnaTeksUtama,
-              ),
-            ),
-            if (badge != null)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: gelap
-                      ? const Color(0xFF1F2937)
-                      : const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Text(
-                  badge,
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                    color: warnaTeksSekunder,
-                  ),
-                ),
-              ),
-          ],
-        ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: Text(
-            deskripsi,
-            style: TextStyle(fontSize: 12, color: warnaTeksSekunder),
-          ),
-        ),
-        trailing: Icon(Icons.chevron_right, color: warnaTeksSekunder),
-        onTap: onTap,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final gelap = Theme.of(context).brightness == Brightness.dark;
-    final warnaTeksSekunder = gelap
-        ? const Color(0xFF94A3B8)
-        : const Color(0xFF475569);
+    final warnaUnggulanBorder = gelap
+        ? const Color(0xFF1D4ED8)
+        : const Color(0xFFBFDBFE);
 
     return Scaffold(
       appBar: AppBar(
@@ -322,51 +341,82 @@ class _LayananPetaTab extends StatelessWidget {
                   'Akses cepat modul pelacakan, layanan web, pemindai barang, dan keamanan akun petugas.',
                   style: TextStyle(fontSize: 13, color: warnaTeksSekunder),
                 ),
-                const SizedBox(height: 14),
-                _itemMenu(
-                  context: context,
-                  ikon: Icons.map_outlined,
-                  judul: 'Peta Armada',
-                  deskripsi:
-                      'Pantau posisi armada, filter layer, dan lihat bukti serah terima pada peta.',
-                  onTap: onBukaPeta,
+                const SizedBox(height: 16),
+                _judulBagian('Operasional & Pelacakan', warnaTeksUtama),
+                Material(
+                  color: warnaUnggulanLatar,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    side: BorderSide(color: warnaUnggulanBorder),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: _tileMenu(
+                    context: context,
+                    ikon: Icons.map_outlined,
+                    judul: 'Peta Armada',
+                    deskripsi:
+                        'Pantau posisi armada, filter layer, dan lihat bukti serah terima pada peta.',
+                    unggulan: true,
+                    onTap: onBukaPeta,
+                  ),
                 ),
-                const SizedBox(height: 10),
-                _itemMenu(
-                  context: context,
-                  ikon: Icons.cloud_outlined,
-                  judul: 'Order Layanan Web',
-                  deskripsi:
-                      'Lihat, cari, kirim, dan kelola daftar order dengan cadangan lokal offline.',
-                  onTap: onBukaOrder,
+                const SizedBox(height: 12),
+                Material(
+                  color: warnaKartu,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    side: BorderSide(color: warnaBorder),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      _tileMenu(
+                        context: context,
+                        ikon: Icons.cloud_outlined,
+                        judul: 'Order Layanan Web',
+                        deskripsi:
+                            'Lihat, cari, kirim, dan kelola daftar order dengan cadangan lokal offline.',
+                        onTap: onBukaOrder,
+                      ),
+                      Divider(height: 1, indent: 68, color: warnaBorder),
+                      _tileMenu(
+                        context: context,
+                        ikon: Icons.calculate_outlined,
+                        judul: 'Simulasi Tarif Multi-Moda',
+                        deskripsi:
+                            'Perbandingan tarif Truk, Kereta Api, Kapal, dan Udara beserta estimasi hari.',
+                        badge: 'Segera Hadir',
+                        onTap: onBukaSimulasi,
+                      ),
+                      Divider(height: 1, indent: 68, color: warnaBorder),
+                      _tileMenu(
+                        context: context,
+                        ikon: Icons.qr_code_scanner,
+                        judul: 'Pindai Kode Barang',
+                        deskripsi:
+                            'Gunakan kamera untuk memindai QR/barcode dan menambah stok gudang aktif.',
+                        onTap: onBukaPindai,
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 10),
-                _itemMenu(
-                  context: context,
-                  ikon: Icons.calculate_outlined,
-                  judul: 'Simulasi Tarif Multi-Moda',
-                  deskripsi:
-                      'Perbandingan tarif Truk, Kereta Api, Kapal, dan Udara beserta estimasi hari.',
-                  badge: 'Segera Hadir',
-                  onTap: onBukaSimulasi,
-                ),
-                const SizedBox(height: 10),
-                _itemMenu(
-                  context: context,
-                  ikon: Icons.qr_code_scanner,
-                  judul: 'Pindai Kode Barang',
-                  deskripsi:
-                      'Gunakan kamera untuk memindai QR/barcode dan menambah stok gudang aktif.',
-                  onTap: onBukaPindai,
-                ),
-                const SizedBox(height: 10),
-                _itemMenu(
-                  context: context,
-                  ikon: Icons.verified_user_outlined,
-                  judul: 'Profil & Keamanan Token',
-                  deskripsi:
-                      'Kelola nama petugas, tema aplikasi, dan token sesi terenkripsi.',
-                  onTap: onBukaProfil,
+                const SizedBox(height: 20),
+                _judulBagian('Akun & Keamanan', warnaTeksUtama),
+                Material(
+                  color: warnaKartu,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    side: BorderSide(color: warnaBorder),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: _tileMenu(
+                    context: context,
+                    ikon: Icons.verified_user_outlined,
+                    judul: 'Profil & Keamanan Token',
+                    deskripsi:
+                        'Kelola nama petugas, tema aplikasi, dan token sesi terenkripsi.',
+                    onTap: onBukaProfil,
+                  ),
                 ),
               ],
             ),

@@ -325,23 +325,18 @@ class _DashboardPageState extends State<DashboardPage> {
               ? const Color(0xFF4ADE80)
               : const Color(0xFF15803D);
 
-          final kpiItems = [
-            _KpiCardData(
-              label: 'Total Pengiriman',
-              nilai: '${data.totalPengiriman}',
-              sublabel: 'Resi tercatat',
-              ikon: Icons.local_shipping_outlined,
-              warnaIkon: warnaAksen,
-              onTap: widget.onBukaPengiriman,
-            ),
-            _KpiCardData(
-              label: 'Total Nilai Barang',
-              nilai: _formatRupiah(data.totalNilaiBarang),
-              sublabel: 'Nilai kiriman aktif',
-              ikon: Icons.payments_outlined,
-              warnaIkon: warnaAman,
-              onTap: widget.onBukaPengiriman,
-            ),
+          final nilaiAntrean = data.sinkronisasiTerhubung
+              ? '${data.jumlahAntreanSinkron}'
+              : '-';
+          final sublabelAntrean = data.sinkronisasiTerhubung
+              ? 'Menunggu kirim ke API'
+              : 'Menunggu integrasi sync';
+          final warnaIkonAntrean =
+              (data.sinkronisasiTerhubung && data.jumlahAntreanSinkron > 0)
+              ? warnaPeringatan
+              : warnaTeksSekunder;
+
+          final secondaryKpis = [
             _KpiCardData(
               label: 'Stok Kritis',
               nilai: '${data.stokKritis}',
@@ -352,14 +347,10 @@ class _DashboardPageState extends State<DashboardPage> {
             ),
             _KpiCardData(
               label: 'Antrean Sinkronisasi',
-              nilai: '${data.jumlahAntreanSinkron}',
-              sublabel: data.sinkronisasiTerhubung
-                  ? 'Menunggu kirim ke API'
-                  : 'Integrasi sync menyusul',
+              nilai: nilaiAntrean,
+              sublabel: sublabelAntrean,
               ikon: Icons.cloud_upload_outlined,
-              warnaIkon: data.jumlahAntreanSinkron > 0
-                  ? warnaPeringatan
-                  : warnaTeksSekunder,
+              warnaIkon: warnaIkonAntrean,
               onTap: widget.onBukaStok,
             ),
           ];
@@ -456,17 +447,21 @@ class _DashboardPageState extends State<DashboardPage> {
                         ),
                       ),
                       const SizedBox(height: 16),
+                      _KartuKpiUtama(
+                        nilaiBarang: _formatRupiah(data.totalNilaiBarang),
+                        totalPengiriman: '${data.totalPengiriman}',
+                        onTap: widget.onBukaPengiriman,
+                      ),
+                      const SizedBox(height: 12),
                       LayoutBuilder(
                         builder: (context, constraints) {
                           final lebar = constraints.maxWidth;
-                          final kolom = lebar >= 760 ? 4 : 2;
                           const spasi = 12.0;
-                          final lebarKartu =
-                              (lebar - (spasi * (kolom - 1))) / kolom;
+                          final lebarKartu = (lebar - spasi) / 2;
                           return Wrap(
                             spacing: spasi,
                             runSpacing: spasi,
-                            children: kpiItems.map((item) {
+                            children: secondaryKpis.map((item) {
                               return SizedBox(
                                 width: lebarKartu,
                                 child: _KartuKpi(data: item),
@@ -568,6 +563,173 @@ class _KpiCardData {
   });
 }
 
+class _KartuKpiUtama extends StatelessWidget {
+  final String nilaiBarang;
+  final String totalPengiriman;
+  final VoidCallback? onTap;
+
+  const _KartuKpiUtama({
+    required this.nilaiBarang,
+    required this.totalPengiriman,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final gelap = Theme.of(context).brightness == Brightness.dark;
+    final warnaLatar = gelap
+        ? const Color(0xFF172554)
+        : const Color(0xFFEFF6FF);
+    final warnaBorder = gelap
+        ? const Color(0xFF1D4ED8)
+        : const Color(0xFFBFDBFE);
+    final warnaAksen = gelap
+        ? const Color(0xFF93C5FD)
+        : const Color(0xFF1E40AF);
+    final warnaTeksUtama = gelap
+        ? const Color(0xFFF8FAFC)
+        : const Color(0xFF0F172A);
+    final warnaTeksSekunder = gelap
+        ? const Color(0xFFCBD5E1)
+        : const Color(0xFF334155);
+    final warnaPemisah = gelap
+        ? const Color(0xFF1E3A8A)
+        : const Color(0xFFBFDBFE);
+
+    return Material(
+      color: warnaLatar,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: BorderSide(color: warnaBorder),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final sempit = constraints.maxWidth < 310;
+              final blokNilai = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.payments_outlined, size: 16, color: warnaAksen),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'Total Nilai Barang',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: warnaAksen,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      nilaiBarang,
+                      style: TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w800,
+                        color: warnaTeksUtama,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Nilai kiriman aktif',
+                    style: TextStyle(fontSize: 12, color: warnaTeksSekunder),
+                  ),
+                ],
+              );
+
+              final blokJumlah = Column(
+                crossAxisAlignment: sempit
+                    ? CrossAxisAlignment.start
+                    : CrossAxisAlignment.end,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.local_shipping_outlined,
+                        size: 16,
+                        color: warnaAksen,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Total Pengiriman',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: warnaAksen,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    totalPengiriman,
+                    style: TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w800,
+                      color: warnaTeksUtama,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Resi tercatat',
+                    style: TextStyle(fontSize: 12, color: warnaTeksSekunder),
+                  ),
+                ],
+              );
+
+              if (sempit) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    blokNilai,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Divider(height: 1, color: warnaPemisah),
+                    ),
+                    blokJumlah,
+                  ],
+                );
+              }
+
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(child: blokNilai),
+                  Container(
+                    width: 1,
+                    height: 64,
+                    margin: const EdgeInsets.symmetric(horizontal: 16),
+                    color: warnaPemisah,
+                  ),
+                  blokJumlah,
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _KartuKpi extends StatelessWidget {
   final _KpiCardData data;
 
@@ -629,6 +791,7 @@ class _KartuKpi extends StatelessWidget {
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
                     color: warnaTeksUtama,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ),

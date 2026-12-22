@@ -498,6 +498,42 @@ void main() {
       expect(percobaan, equals(2));
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'menampilkan tanda - saat sinkronisasi belum terhubung (desktop 1280x800)',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final data = DataDashboard(
+          namaPetugas: 'Dika',
+          kodeGudang: 'GD-BDG',
+          daftarPengiriman: [
+            _buatPengiriman(resi: 'SLG-2026-0001', status: 'Diterima'),
+          ],
+          daftarStok: const [],
+          sinkronisasiTerhubung: false,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            themeMode: ThemeMode.dark,
+            darkTheme: ThemeData.dark(useMaterial3: true),
+            home: DashboardPage(
+              modeGelap: true,
+              sumberData: () async => data,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('-'), findsOneWidget);
+        expect(find.text('Menunggu integrasi sync'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 
   group('PetaArmadaPage & DetailTitikDiterimaSheet', () {
@@ -626,6 +662,50 @@ void main() {
         await tester.tap(chipTitik);
         await tester.pump();
         expect(tester.widget<FilterChip>(chipTitik).selected, isFalse);
+      },
+    );
+
+    testWidgets(
+      'marker titik diterima memakai InkWell yang bisa difokuskan dan membuka bottom sheet',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final diterima = _buatPengiriman(
+          resi: 'SLG-2026-0301',
+          status: 'Diterima',
+        )
+          ..latitudeDiterima = -6.8842
+          ..longitudeDiterima = 107.5731;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PetaArmadaPage(daftarPengiriman: [diterima]),
+          ),
+        );
+        await tester.pump();
+
+        final markerInkWell = find.ancestor(
+          of: find.text('SLG-2026-0301'),
+          matching: find.byType(InkWell),
+        );
+        expect(markerInkWell, findsOneWidget);
+        expect(tester.widget<InkWell>(markerInkWell).onTap, isNotNull);
+        expect(
+          tester.getSemantics(markerInkWell).label,
+          contains('Detail titik serah terima SLG-2026-0301'),
+        );
+
+        await tester.tap(markerInkWell);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(DetailTitikDiterimaSheet), findsOneWidget);
+        expect(find.text('-6.884200, 107.573100'), findsOneWidget);
+        await tester.tap(find.widgetWithText(FilledButton, 'Tutup'));
+        await tester.pumpAndSettle();
+        expect(find.byType(DetailTitikDiterimaSheet), findsNothing);
       },
     );
   });
