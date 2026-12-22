@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +9,8 @@ import 'package:silog_app/data/preferensi.dart';
 import 'package:silog_app/model/barang.dart';
 import 'package:silog_app/model/gudang.dart';
 import 'package:silog_app/model/pengiriman.dart';
+import 'package:silog_app/model/stok.dart';
+import 'package:silog_app/tampilan/dashboard_page.dart';
 import 'package:silog_app/tampilan/profil_pengaturan_page.dart';
 import 'package:silog_app/widget/grafik_distribusi_card.dart';
 import 'package:silog_app/widget/kartu_pengiriman.dart';
@@ -299,6 +303,190 @@ void main() {
 
       expect(await penyimpanan.ambilToken(), isNull);
       expect(find.text('Belum Ada Token Sesi'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('DashboardPage', () {
+    testWidgets('menampilkan indikator loading saat data sedang dimuat', (
+      tester,
+    ) async {
+      final completer = Completer<DataDashboard>();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DashboardPage(
+            modeGelap: false,
+            sumberData: () => completer.future,
+          ),
+        ),
+      );
+
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      completer.complete(
+        const DataDashboard(
+          namaPetugas: 'Dika',
+          kodeGudang: 'GD-BDG',
+          daftarPengiriman: [],
+          daftarStok: [],
+        ),
+      );
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets(
+      'menampilkan 4 KPI, grafik distribusi, dan 3 aksi cepat tanpa overflow (390x844)',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        var pindaiDitekan = false;
+        var tarifDitekan = false;
+        var petaDitekan = false;
+
+        final data = DataDashboard(
+          namaPetugas: 'Dika',
+          kodeGudang: 'GD-BDG',
+          daftarPengiriman: [
+            _buatPengiriman(
+              resi: 'SLG-2026-0001',
+              status: 'Menunggu Pickup',
+              harga: 500000,
+              jumlah: 2,
+            ),
+            _buatPengiriman(
+              resi: 'SLG-2026-0002',
+              status: 'Dalam Perjalanan',
+              harga: 1000000,
+              jumlah: 1,
+            ),
+            _buatPengiriman(
+              resi: 'SLG-2026-0003',
+              status: 'Diterima',
+              harga: 250000,
+              jumlah: 4,
+            ),
+          ],
+          daftarStok: [
+            Stok(
+              id: 1,
+              kodeBarang: 'B-01',
+              namaBarang: 'Kardus Besar',
+              kodeGudang: 'GD-BDG',
+              jumlah: 5,
+              diperbaruiPada: DateTime(2026, 9, 10),
+            ),
+            Stok(
+              id: 2,
+              kodeBarang: 'B-02',
+              namaBarang: 'Lakban Bening',
+              kodeGudang: 'GD-BDG',
+              jumlah: 100,
+              diperbaruiPada: DateTime(2026, 9, 10),
+            ),
+          ],
+          jumlahAntreanSinkron: 2,
+          sinkronisasiTerhubung: true,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.light(useMaterial3: true),
+            home: DashboardPage(
+              modeGelap: false,
+              sumberData: () async => data,
+              onBukaPindai: () => pindaiDitekan = true,
+              onBukaHitungTarif: () => tarifDitekan = true,
+              onBukaPeta: () => petaDitekan = true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('Halo, Dika'), findsOneWidget);
+        expect(find.text('GD-BDG'), findsOneWidget);
+        expect(find.text('Total Pengiriman'), findsOneWidget);
+        expect(find.text('3'), findsOneWidget);
+        expect(find.text('Total Nilai Barang'), findsOneWidget);
+        expect(find.text('Rp3.000.000'), findsOneWidget);
+        expect(find.text('Stok Kritis'), findsOneWidget);
+        expect(find.text('1'), findsOneWidget);
+        expect(find.text('Antrean Sinkronisasi'), findsOneWidget);
+        expect(find.text('2'), findsOneWidget);
+        expect(find.byType(GrafikDistribusiCard), findsOneWidget);
+
+        await tester.ensureVisible(find.text('Pindai QR'));
+        await tester.tap(find.text('Pindai QR'));
+        await tester.ensureVisible(find.text('Hitung Tarif'));
+        await tester.tap(find.text('Hitung Tarif'));
+        await tester.ensureVisible(find.text('Peta Armada'));
+        await tester.tap(find.text('Peta Armada'));
+
+        expect(pindaiDitekan, isTrue);
+        expect(tarifDitekan, isTrue);
+        expect(petaDitekan, isTrue);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('menampilkan kondisi kosong saat belum ada pengiriman dan stok', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DashboardPage(
+            modeGelap: false,
+            sumberData: () async => const DataDashboard(
+              namaPetugas: 'Dika',
+              kodeGudang: 'GD-BDG',
+              daftarPengiriman: [],
+              daftarStok: [],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Belum ada data operasional'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('menampilkan kondisi gagal dan pulih saat tekan Muat Ulang', (
+      tester,
+    ) async {
+      var percobaan = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DashboardPage(
+            modeGelap: false,
+            sumberData: () async {
+              percobaan++;
+              if (percobaan == 1) {
+                throw StateError('Koneksi lokal gagal');
+              }
+              return DataDashboard(
+                namaPetugas: 'Dika',
+                kodeGudang: 'GD-BDG',
+                daftarPengiriman: [
+                  _buatPengiriman(resi: 'SLG-2026-0001', status: 'Diterima'),
+                ],
+                daftarStok: const [],
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Koneksi lokal gagal'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Muat Ulang'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Total Pengiriman'), findsOneWidget);
+      expect(percobaan, equals(2));
       expect(tester.takeException(), isNull);
     });
   });
