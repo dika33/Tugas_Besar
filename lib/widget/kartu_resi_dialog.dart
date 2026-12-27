@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import '../model/pengiriman.dart';
 
 /// Dialog label pengiriman digital berisi QR kode resi, pengirim, penerima, rute, dan nilai barang.
@@ -128,11 +129,18 @@ class KartuResiDialog extends StatelessWidget {
                   ),
                   child: Column(
                     children: [
-                      SizedBox(
-                        width: 140,
-                        height: 140,
-                        child: CustomPaint(
-                          painter: _QrResiPainter(data: _payloadQr),
+                      QrImageView(
+                        data: _payloadQr,
+                        version: QrVersions.auto,
+                        size: 148,
+                        backgroundColor: Colors.white,
+                        eyeStyle: const QrEyeStyle(
+                          eyeShape: QrEyeShape.square,
+                          color: Color(0xFF0F172A),
+                        ),
+                        dataModuleStyle: const QrDataModuleStyle(
+                          dataModuleShape: QrDataModuleShape.square,
+                          color: Color(0xFF0F172A),
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -204,69 +212,4 @@ class KartuResiDialog extends StatelessWidget {
       ),
     );
   }
-}
-
-class _QrResiPainter extends CustomPainter {
-  final String data;
-
-  const _QrResiPainter({required this.data});
-
-  static const int _ukuran = 21;
-
-  bool _adalahFinder(int r, int c) {
-    final kiriAtas = r < 7 && c < 7;
-    final kananAtas = r < 7 && c >= _ukuran - 7;
-    final kiriBawah = r >= _ukuran - 7 && c < 7;
-    return kiriAtas || kananAtas || kiriBawah;
-  }
-
-  bool _nilaiFinder(int r, int c) {
-    final lr = r >= _ukuran - 7 ? r - (_ukuran - 7) : r;
-    final lc = c >= _ukuran - 7 ? c - (_ukuran - 7) : c;
-    if (lr == 0 || lr == 6 || lc == 0 || lc == 6) return true;
-    if (lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4) return true;
-    return false;
-  }
-
-  bool _isiModul(int r, int c) {
-    if (_adalahFinder(r, c)) {
-      return _nilaiFinder(r, c);
-    }
-    if ((r == 7 && c < 8) ||
-        (c == 7 && r < 8) ||
-        (r == 7 && c >= _ukuran - 8) ||
-        (c == _ukuran - 8 && r < 8) ||
-        (r == _ukuran - 8 && c < 8) ||
-        (c == 7 && r >= _ukuran - 8)) {
-      return false;
-    }
-    var hash = 2166136261;
-    for (final code in data.codeUnits) {
-      hash ^= code;
-      hash = (hash * 16777619) & 0x7fffffff;
-    }
-    final campuran = hash ^ (r * 31 + c * 17) ^ (r * c * 13);
-    return (campuran & 1) == 0;
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final cat = Paint()..color = const Color(0xFF0F172A);
-    final sel = size.width / _ukuran;
-
-    for (var r = 0; r < _ukuran; r++) {
-      for (var c = 0; c < _ukuran; c++) {
-        if (_isiModul(r, c)) {
-          canvas.drawRect(
-            Rect.fromLTWH(c * sel, r * sel, sel + 0.2, sel + 0.2),
-            cat,
-          );
-        }
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _QrResiPainter oldDelegate) =>
-      oldDelegate.data != data;
 }
