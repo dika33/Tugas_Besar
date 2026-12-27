@@ -138,6 +138,12 @@ class _DaftarPengirimanPageState extends State<DaftarPengirimanPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              Icon(
+                Icons.local_shipping_outlined,
+                size: 56,
+                color: skema.onSurfaceVariant,
+              ),
+              const SizedBox(height: 12),
               Text(
                 'Belum ada data pengiriman',
                 style: TextStyle(color: skema.onSurfaceVariant),

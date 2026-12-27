@@ -402,7 +402,27 @@ class _DetailPengirimanPageState extends State<DetailPengirimanPage> {
                 ),
                 _baris('Gudang Asal:', pengiriman.asal.nama),
                 _baris('Kota Tujuan:', pengiriman.kotaTujuan),
-                _baris('Estimasi Tiba:', '-', showDivider: false),
+                _baris(
+                  'Estimasi Tiba:',
+                  '-',
+                  showDivider:
+                      pengiriman.kodeModa != null ||
+                      pengiriman.ongkosKirim != null,
+                ),
+                if (pengiriman.kodeModa != null)
+                  _baris(
+                    'Moda Layanan:',
+                    pengiriman.kodeModa!,
+                    isBold: true,
+                    showDivider: pengiriman.ongkosKirim != null,
+                  ),
+                if (pengiriman.ongkosKirim != null)
+                  _baris(
+                    'Ongkos Kirim:',
+                    _formatRupiah(pengiriman.ongkosKirim!),
+                    isBold: true,
+                    showDivider: false,
+                  ),
               ],
             ),
             const SizedBox(height: 16),
