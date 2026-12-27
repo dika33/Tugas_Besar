@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:sembast/sembast_memory.dart';
 import 'package:silog_app/data/layanan_lokasi.dart';
 import 'package:silog_app/data/pengiriman_repository.dart';
@@ -112,6 +113,15 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Hapus'));
       await _tungguDanPompa(tester);
 
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Icon &&
+              w.icon == Icons.local_shipping_outlined &&
+              w.size == 56,
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Belum ada data pengiriman'), findsOneWidget);
       expect(
         find.widgetWithText(FilledButton, 'Buat Pengiriman Pertama'),
@@ -483,6 +493,8 @@ void main() {
           alamat: 'Jl. Pettarani No. 12, Makassar',
         ),
         status: 'Dalam Perjalanan',
+        kodeModa: 'TRUK-EXP',
+        ongkosKirim: 325000,
       );
 
       await tester.pumpWidget(
@@ -491,6 +503,10 @@ void main() {
         ),
       );
       await _tungguDanPompa(tester);
+
+      // Moda dan ongkos kirim tampil di detail pengiriman
+      expect(find.text('TRUK-EXP'), findsOneWidget);
+      expect(find.text('Rp325.000'), findsOneWidget);
 
       // Timeline 4 tahap tampil dengan indikator Aktif pada status saat ini
       expect(find.text('PROGRES STATUS PENGIRIMAN'), findsOneWidget);
@@ -506,6 +522,7 @@ void main() {
       await _tungguDanPompa(tester);
 
       expect(find.text('KARTU RESI DIGITAL'), findsOneWidget);
+      expect(find.byType(QrImageView), findsOneWidget);
       expect(find.text('SLG-2026-3001;Sepatu Lari'), findsOneWidget);
       expect(
         find.descendant(
