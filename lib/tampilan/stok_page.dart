@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/order_api.dart';
+import '../data/order_cache.dart';
 import '../data/preferensi.dart';
 import '../data/stok_repository.dart';
 import '../layanan/layanan_sinkronisasi.dart';
@@ -50,7 +51,11 @@ class _StokPageState extends State<StokPage> {
       _layananSinkron = widget.layananSinkronisasi!;
     } else {
       _apiInternal = OrderApi();
-      _layananSinkron = LayananSinkronisasi(repo: _repo, api: _apiInternal);
+      _layananSinkron = LayananSinkronisasi(
+        repo: _repo,
+        api: _apiInternal,
+        orderCache: OrderCache.instance,
+      );
     }
     _muat();
   }

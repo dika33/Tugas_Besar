@@ -357,20 +357,128 @@ void main() {
       expect(await repo.hitungStokKritis('GD-JKT'), 0);
     });
 
-    test('OrderCache menyimpan order offline dan dapat dibaca kembali', () async {
+    test('OrderCache memisahkan antrean order offline sehingga simpanSemua tidak menghapus order tertunda', () async {
       final cache = OrderCache.denganDatabase(db);
-      final tersimpan = await cache.tambahOrder(
+      final tertunda = await cache.tambahOrderTertunda(
         Order(
           idPelanggan: 12,
-          judul: 'Order Offline',
-          keterangan: 'Disimpan lokal saat jaringan mati',
+          judul: 'Order Offline Tertunda',
+          keterangan: 'Disimpan di antrean lokal saat jaringan mati',
         ),
       );
 
-      expect(tersimpan.id, isNotNull);
-      final semua = await cache.ambilSemua();
-      expect(semua.length, 1);
-      expect(semua.first.judul, 'Order Offline');
+      expect(tertunda.idLokal, isPositive);
+      expect(await cache.hitungOrderTertunda(), 1);
+      expect(await cache.ambilSemua(), isEmpty);
+
+      // Saat online, _muatUlang() memanggil simpanSemua() dengan daftar server
+      await cache.simpanSemua([
+        Order(
+          id: 1,
+          idPelanggan: 1,
+          judul: 'Order Dari Server',
+          keterangan: 'Data daring',
+        ),
+      ]);
+
+      final server = await cache.ambilSemua();
+      final sisaTertunda = await cache.ambilOrderTertunda();
+      expect(server.length, 1);
+      expect(server.first.judul, 'Order Dari Server');
+      expect(sisaTertunda.length, 1);
+      expect(sisaTertunda.first.order.judul, 'Order Offline Tertunda');
+    });
+
+    test('LayananSinkronisasi mengirim ulang stok tertunda dan antrean order offline saat koneksi pulih', () async {
+      final cache = OrderCache.denganDatabase(db);
+      await repo.simpan(
+        Stok(
+          kodeBarang: 'B-99',
+          namaBarang: 'Palet Kayu',
+          kodeGudang: 'GD-BDG',
+          jumlah: 7,
+          diperbaruiPada: DateTime(2026, 12, 29, 9, 0),
+        ),
+      );
+      await cache.tambahOrderTertunda(
+        Order(
+          idPelanggan: 22,
+          judul: 'Order Offline Siap Sync',
+          keterangan: '4 koli tujuan Semarang',
+        ),
+      );
+
+      var nomor = 0;
+      final mockClient = MockClient((req) async {
+        nomor++;
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({'id': 300 + nomor, ...body}),
+          201,
+        );
+      });
+
+      final layanan = LayananSinkronisasi(
+        repo: repo,
+        api: OrderApi(client: mockClient),
+        orderCache: cache,
+      );
+
+      final totalBerhasil = await layanan.kirimYangTertunda();
+
+      expect(totalBerhasil, 2);
+      expect(layanan.pesanGagalTerakhir, isNull);
+      expect(await repo.hitungBelumTersinkron(), 0);
+      expect(await cache.hitungOrderTertunda(), 0);
+
+      final tersimpanServer = await cache.ambilSemua();
+      expect(tersimpanServer.length, 1);
+      expect(tersimpanServer.first.id, 302);
+      expect(tersimpanServer.first.judul, 'Order Offline Siap Sync');
+    });
+
+    test('LayananSinkronisasi.kirimOrderTertunda berhenti (break) saat GagalApi agar sisa antrean aman', () async {
+      final cache = OrderCache.denganDatabase(db);
+      await cache.tambahOrderTertunda(
+        Order(
+          idPelanggan: 1,
+          judul: 'Order Offline 1',
+          keterangan: 'Pertama',
+        ),
+        dibuatPada: DateTime(2026, 12, 29, 8, 0),
+      );
+      await cache.tambahOrderTertunda(
+        Order(
+          idPelanggan: 2,
+          judul: 'Order Offline 2',
+          keterangan: 'Kedua',
+        ),
+        dibuatPada: DateTime(2026, 12, 29, 8, 1),
+      );
+
+      var panggilan = 0;
+      final mockClient = MockClient((req) async {
+        panggilan++;
+        if (panggilan == 1) {
+          final body = jsonDecode(req.body) as Map<String, dynamic>;
+          return http.Response(jsonEncode({'id': 401, ...body}), 201);
+        }
+        throw http.ClientException('Jaringan putus di tengah jalan');
+      });
+
+      final layanan = LayananSinkronisasi(
+        api: OrderApi(client: mockClient),
+        orderCache: cache,
+      );
+
+      final berhasil = await layanan.kirimOrderTertunda();
+
+      expect(berhasil, 1);
+      expect(layanan.pesanGagalTerakhir, isNotNull);
+
+      final sisa = await cache.ambilOrderTertunda();
+      expect(sisa.length, 1);
+      expect(sisa.first.order.judul, 'Order Offline 2');
     });
   });
 
@@ -450,25 +558,43 @@ void main() {
       expect(find.text('Stok Gudang GD-JKT'), findsOneWidget);
     });
 
-    testWidgets('OrderPage form order nyata menyimpan ke OrderCache saat offline', (tester) async {
+    testWidgets('OrderPage order offline masuk antrean, aman saat refresh, dan terkirim ulang saat online', (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
-      final offlineClient = MockClient((_) async {
-        throw http.ClientException('Offline');
+      var online = false;
+      final dinamisClient = MockClient((req) async {
+        if (!online) {
+          throw http.ClientException('Offline');
+        }
+        if (req.method == 'GET') {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 1,
+                'userId': 5,
+                'title': 'Order Server Awal',
+                'body': 'Sudah di server',
+              },
+            ]),
+            200,
+          );
+        }
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        return http.Response(jsonEncode({'id': 777, ...body}), 201);
       });
+
+      final api = OrderApi(client: dinamisClient);
 
       await tester.pumpWidget(
         MaterialApp(
-          home: OrderPage(
-            api: OrderApi(client: offlineClient),
-            cache: cache,
-          ),
+          home: OrderPage(api: api, cache: cache),
         ),
       );
       await _tungguDanPompa(tester);
 
+      // 1. Buat order saat offline -> masuk antrean terpisah dengan status Belum terkirim
       await tester.tap(find.text('Catat Offline'));
       await _tungguDanPompa(tester);
 
@@ -489,9 +615,36 @@ void main() {
       await _tungguDanPompa(tester);
 
       expect(find.text('Kirim Suku Cadang'), findsOneWidget);
-      final tersimpan = await tester.runAsync(() => cache.ambilSemua());
-      expect(tersimpan!.length, 1);
-      expect(tersimpan.first.judul, 'Kirim Suku Cadang');
+      expect(find.text('Belum terkirim'), findsOneWidget);
+      expect(find.text('1 order belum terkirim'), findsOneWidget);
+      final antreanAwal = await tester.runAsync(
+        () => cache.ambilOrderTertunda(),
+      );
+      expect(antreanAwal!.length, 1);
+
+      // 2. Koneksi pulih lalu klik refresh sebelum sinkronisasi -> antrean tetap aman!
+      online = true;
+      await tester.tap(find.byTooltip('Muat Ulang'));
+      await _tungguDanPompa(tester);
+
+      expect(find.text('Order Server Awal'), findsOneWidget);
+      expect(find.text('Kirim Suku Cadang'), findsOneWidget);
+      expect(find.text('Belum terkirim'), findsOneWidget);
+
+      // 3. Klik Kirim Ulang Sekarang -> terkirim ke server & antrean kosong
+      await tester.tap(find.text('Kirim Ulang Sekarang'));
+      await _tungguDanPompa(tester);
+
+      expect(
+        find.text('1 order offline berhasil dikirim ulang'),
+        findsOneWidget,
+      );
+      expect(find.text('Belum terkirim'), findsNothing);
+      expect(find.text('Kirim Suku Cadang'), findsOneWidget);
+      final antreanAkhir = await tester.runAsync(
+        () => cache.hitungOrderTertunda(),
+      );
+      expect(antreanAkhir, 0);
     });
   });
 }
