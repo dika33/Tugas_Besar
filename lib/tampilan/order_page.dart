@@ -2,13 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../data/order_api.dart';
 import '../data/order_cache.dart';
+import '../layanan/layanan_sinkronisasi.dart';
 import '../model/order.dart';
 
 class OrderPage extends StatefulWidget {
   final OrderApi? api;
   final OrderCache? cache;
+  final LayananSinkronisasi? layananSinkronisasi;
 
-  const OrderPage({super.key, this.api, this.cache});
+  const OrderPage({
+    super.key,
+    this.api,
+    this.cache,
+    this.layananSinkronisasi,
+  });
 
   @override
   State<OrderPage> createState() => _OrderPageState();
@@ -18,11 +25,14 @@ class _OrderPageState extends State<OrderPage> {
   late final OrderApi _api;
   late final bool _kelolaApiSendiri;
   late final OrderCache _cache;
+  late final LayananSinkronisasi _layananSinkron;
   final _cariC = TextEditingController();
 
-  List<Order> _daftar = [];
+  List<Order> _daftarServer = [];
+  List<OrderTertunda> _antreanTertunda = [];
   bool _memuat = true;
   bool _sedangKirim = false;
+  bool _sedangSinkron = false;
   String? _pesanError;
   String? _pesanPeringatan;
   String _kataKunci = '';
@@ -33,6 +43,9 @@ class _OrderPageState extends State<OrderPage> {
     _kelolaApiSendiri = widget.api == null;
     _api = widget.api ?? OrderApi();
     _cache = widget.cache ?? OrderCache.instance;
+    _layananSinkron =
+        widget.layananSinkronisasi ??
+        LayananSinkronisasi(api: _api, orderCache: _cache);
     _muatUlang();
   }
 
@@ -54,24 +67,29 @@ class _OrderPageState extends State<OrderPage> {
     try {
       final daring = await _api.ambilDaftar();
       await _cache.simpanSemua(daring);
+      final tertunda = await _cache.ambilOrderTertunda();
       if (!mounted) return;
       setState(() {
-        _daftar = daring;
+        _daftarServer = daring;
+        _antreanTertunda = tertunda.reversed.toList();
         _pesanPeringatan = null;
         _memuat = false;
       });
     } on GagalApi catch (e) {
       final lokal = await _cache.ambilSemua();
+      final tertunda = await _cache.ambilOrderTertunda();
       if (!mounted) return;
-      if (lokal.isNotEmpty) {
+      if (lokal.isNotEmpty || tertunda.isNotEmpty) {
         setState(() {
-          _daftar = lokal;
+          _daftarServer = lokal;
+          _antreanTertunda = tertunda.reversed.toList();
           _pesanPeringatan = 'Menampilkan data cadangan lokal. ${e.pesan}';
           _memuat = false;
         });
       } else {
         setState(() {
-          _daftar = [];
+          _daftarServer = [];
+          _antreanTertunda = [];
           _pesanError = e.pesan;
           _memuat = false;
         });
@@ -79,10 +97,63 @@ class _OrderPageState extends State<OrderPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _daftar = [];
+        _daftarServer = [];
+        _antreanTertunda = [];
         _pesanError = 'Terjadi kesalahan saat memuat order: $e';
         _memuat = false;
       });
+    }
+  }
+
+  Future<void> _sinkronkanOrderTertunda() async {
+    if (_sedangSinkron || _antreanTertunda.isEmpty) return;
+
+    setState(() => _sedangSinkron = true);
+    try {
+      final idLama = _daftarServer.map((e) => e.id).toSet();
+      final berhasil = await _layananSinkron.kirimOrderTertunda();
+      final sisaAntrean = await _cache.ambilOrderTertunda();
+      final cacheServer = await _cache.ambilSemua();
+      if (!mounted) return;
+
+      final baruTerkirim = cacheServer
+          .where((o) => !idLama.contains(o.id))
+          .toList()
+          .reversed
+          .toList();
+      final daftarLama = cacheServer
+          .where((o) => idLama.contains(o.id))
+          .toList();
+
+      setState(() {
+        _antreanTertunda = sisaAntrean.reversed.toList();
+        if (cacheServer.isNotEmpty) {
+          _daftarServer = [...baruTerkirim, ...daftarLama];
+        }
+        if (berhasil > 0 && sisaAntrean.isEmpty) {
+          _pesanPeringatan = null;
+        }
+      });
+
+      final pesanGagal = _layananSinkron.pesanGagalTerakhir;
+      final String pesan;
+      if (berhasil > 0 && sisaAntrean.isEmpty) {
+        pesan = '$berhasil order offline berhasil dikirim ulang';
+      } else if (berhasil > 0 && sisaAntrean.isNotEmpty) {
+        pesan =
+            '$berhasil order terkirim, ${sisaAntrean.length} masih tertunda (${pesanGagal ?? 'koneksi terputus'})';
+      } else {
+        pesan =
+            'Gagal mengirim ulang order: ${pesanGagal ?? 'periksa koneksi internet Anda'}. Antrean tetap aman di lokal.';
+      }
+
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(pesan)));
+    } finally {
+      if (mounted) {
+        setState(() => _sedangSinkron = false);
+      }
     }
   }
 
@@ -104,7 +175,7 @@ class _OrderPageState extends State<OrderPage> {
       await _cache.tambahOrder(hasil);
       if (!mounted) return;
       setState(() {
-        _daftar = [hasil, ..._daftar];
+        _daftarServer = [hasil, ..._daftarServer];
         _pesanError = null;
         _sedangKirim = false;
       });
@@ -116,20 +187,24 @@ class _OrderPageState extends State<OrderPage> {
         ),
       );
     } on GagalApi catch (e) {
-      final tersimpanLokal = await _cache.tambahOrder(orderBaru);
-      final semuaLokal = await _cache.ambilSemua();
+      await _cache.tambahOrderTertunda(orderBaru);
+      final semuaTertunda = await _cache.ambilOrderTertunda();
+      final cacheLokal = await _cache.ambilSemua();
       if (!mounted) return;
       setState(() {
-        _daftar = semuaLokal.reversed.toList();
+        _antreanTertunda = semuaTertunda.reversed.toList();
+        if (_daftarServer.isEmpty && cacheLokal.isNotEmpty) {
+          _daftarServer = cacheLokal;
+        }
         _pesanError = null;
         _pesanPeringatan =
-            'Order baru disimpan di cadangan lokal (offline). ${e.pesan}';
+            'Perangkat offline. Order baru masuk antrean lokal untuk dikirim ulang saat koneksi pulih.';
         _sedangKirim = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Gagal kirim (${e.pesan}). Order #${tersimpanLokal.id} disimpan ke cadangan lokal.',
+            'Gagal kirim (${e.pesan}). Order masuk antrean lokal (belum terkirim).',
           ),
         ),
       );
@@ -140,6 +215,59 @@ class _OrderPageState extends State<OrderPage> {
         SnackBar(content: Text('Terjadi kesalahan: $e')),
       );
     }
+  }
+
+  Future<void> _perbaruiOrderTertunda(OrderTertunda item) async {
+    final diperbarui = await showDialog<Order>(
+      context: context,
+      builder: (_) => _DialogPerbaruiOrder(order: item.order),
+    );
+
+    if (diperbarui == null || !mounted) return;
+
+    await _cache.perbaruiOrderTertunda(item.idLokal, diperbarui);
+    final antreanBaru = await _cache.ambilOrderTertunda();
+    if (!mounted) return;
+    setState(() {
+      _antreanTertunda = antreanBaru.reversed.toList();
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Order dalam antrean lokal diperbarui')),
+    );
+  }
+
+  Future<void> _hapusOrderTertunda(OrderTertunda item) async {
+    final ya = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Hapus Order Tertunda'),
+        content: Text(
+          'Hapus "${item.order.judul}" dari antrean lokal yang belum terkirim?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (ya != true) return;
+
+    await _cache.hapusOrderTertunda(item.idLokal);
+    final antreanBaru = await _cache.ambilOrderTertunda();
+    if (!mounted) return;
+    setState(() {
+      _antreanTertunda = antreanBaru.reversed.toList();
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Order tertunda dihapus dari antrean')),
+    );
   }
 
   Future<void> _perbaruiOrder(Order order) async {
@@ -154,11 +282,11 @@ class _OrderPageState extends State<OrderPage> {
       final hasil = await _api.perbaruiOrder(diperbarui);
       if (!mounted) return;
       setState(() {
-        _daftar = _daftar
+        _daftarServer = _daftarServer
             .map((item) => item.id == order.id ? hasil : item)
             .toList();
       });
-      await _cache.simpanSemua(_daftar);
+      await _cache.simpanSemua(_daftarServer);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Order #${hasil.id} berhasil diperbarui')),
@@ -198,9 +326,11 @@ class _OrderPageState extends State<OrderPage> {
       await _api.hapusOrder(order.id!);
       if (!mounted) return;
       setState(() {
-        _daftar = _daftar.where((item) => item.id != order.id).toList();
+        _daftarServer = _daftarServer
+            .where((item) => item.id != order.id)
+            .toList();
       });
-      await _cache.simpanSemua(_daftar);
+      await _cache.simpanSemua(_daftarServer);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Order #${order.id} berhasil dihapus')),
@@ -213,6 +343,116 @@ class _OrderPageState extends State<OrderPage> {
     }
   }
 
+  bool _cocokPencarian(Order o) {
+    if (_kataKunci.isEmpty) return true;
+    return o.judul.toLowerCase().contains(_kataKunci) ||
+        o.keterangan.toLowerCase().contains(_kataKunci) ||
+        '${o.idPelanggan}'.contains(_kataKunci);
+  }
+
+  Widget _bangunBannerAntrean(BuildContext context) {
+    if (_antreanTertunda.isEmpty) return const SizedBox.shrink();
+
+    final gelap = Theme.of(context).brightness == Brightness.dark;
+    final warnaLatar = gelap
+        ? const Color(0xFF451A03)
+        : const Color(0xFFFEF3C7);
+    final warnaBorder = gelap
+        ? const Color(0xFFB45309)
+        : const Color(0xFFF59E0B);
+    final warnaTeks = gelap
+        ? const Color(0xFFFDE68A)
+        : const Color(0xFF92400E);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: warnaLatar,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: warnaBorder),
+        ),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.schedule_send_outlined, color: warnaTeks, size: 20),
+                const SizedBox(width: 8),
+                Text(
+                  '${_antreanTertunda.length} order belum terkirim',
+                  style: TextStyle(
+                    color: warnaTeks,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+            FilledButton.icon(
+              onPressed: _sedangSinkron ? null : _sinkronkanOrderTertunda,
+              icon: _sedangSinkron
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.sync, size: 16),
+              label: Text(
+                _sedangSinkron ? 'Mengirim Ulang...' : 'Kirim Ulang Sekarang',
+              ),
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _badgeBelumTerkirim(BuildContext context) {
+    final gelap = Theme.of(context).brightness == Brightness.dark;
+    final warnaLatar = gelap
+        ? const Color(0xFF451A03)
+        : const Color(0xFFFEF3C7);
+    final warnaTeks = gelap
+        ? const Color(0xFFFBBF24)
+        : const Color(0xFFB45309);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: warnaLatar,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.cloud_off_outlined, size: 12, color: warnaTeks),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              'Belum terkirim',
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: warnaTeks,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _bangunKonten(BuildContext context) {
     final gelap = Theme.of(context).brightness == Brightness.dark;
     final warnaPeringatanLatar = gelap
@@ -221,12 +461,18 @@ class _OrderPageState extends State<OrderPage> {
     final warnaPeringatanTeks = gelap
         ? const Color(0xFFFDE68A)
         : const Color(0xFF92400E);
+    final warnaAvatarTertundaLatar = gelap
+        ? const Color(0xFF451A03)
+        : const Color(0xFFFEF3C7);
+    final warnaAvatarTertundaIkon = gelap
+        ? const Color(0xFFFBBF24)
+        : const Color(0xFFB45309);
 
     if (_memuat) {
       return const Center(child: CircularProgressIndicator());
     }
 
-    if (_pesanError != null) {
+    if (_pesanError != null && _antreanTertunda.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -235,10 +481,7 @@ class _OrderPageState extends State<OrderPage> {
             children: [
               const Icon(Icons.cloud_off, size: 56, color: Colors.grey),
               const SizedBox(height: 12),
-              Text(
-                _pesanError!,
-                textAlign: TextAlign.center,
-              ),
+              Text(_pesanError!, textAlign: TextAlign.center),
               const SizedBox(height: 16),
               Wrap(
                 spacing: 12,
@@ -263,7 +506,7 @@ class _OrderPageState extends State<OrderPage> {
       );
     }
 
-    if (_daftar.isEmpty) {
+    if (_daftarServer.isEmpty && _antreanTertunda.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -292,19 +535,15 @@ class _OrderPageState extends State<OrderPage> {
       );
     }
 
-    final hasilSaring = _kataKunci.isEmpty
-        ? _daftar
-        : _daftar
-              .where(
-                (o) =>
-                    o.judul.toLowerCase().contains(_kataKunci) ||
-                    o.keterangan.toLowerCase().contains(_kataKunci) ||
-                    '${o.idPelanggan}'.contains(_kataKunci),
-              )
-              .toList();
+    final tertundaSaring = _antreanTertunda
+        .where((item) => _cocokPencarian(item.order))
+        .toList();
+    final serverSaring = _daftarServer.where(_cocokPencarian).toList();
+    final totalTampil = tertundaSaring.length + serverSaring.length;
 
     return Column(
       children: [
+        _bangunBannerAntrean(context),
         if (_pesanPeringatan != null)
           Container(
             width: double.infinity,
@@ -328,7 +567,7 @@ class _OrderPageState extends State<OrderPage> {
             ),
           ),
         Expanded(
-          child: hasilSaring.isEmpty
+          child: totalTampil == 0
               ? const Center(
                   child: Text('Tidak ada order yang cocok dengan pencarian'),
                 )
@@ -336,10 +575,75 @@ class _OrderPageState extends State<OrderPage> {
                   onRefresh: _muatUlang,
                   child: ListView.separated(
                     padding: const EdgeInsets.only(bottom: 88),
-                    itemCount: hasilSaring.length,
+                    itemCount: totalTampil,
                     separatorBuilder: (_, _) => const Divider(height: 1),
                     itemBuilder: (context, i) {
-                      final o = hasilSaring[i];
+                      if (i < tertundaSaring.length) {
+                        final item = tertundaSaring[i];
+                        final o = item.order;
+                        return ListTile(
+                          leading: CircleAvatar(
+                            backgroundColor: warnaAvatarTertundaLatar,
+                            foregroundColor: warnaAvatarTertundaIkon,
+                            child: const Icon(
+                              Icons.schedule_send_outlined,
+                              size: 18,
+                            ),
+                          ),
+                          title: Text(
+                            o.judul,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                o.keterangan,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 4),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  _badgeBelumTerkirim(context),
+                                  Text(
+                                    'Pelanggan #${o.idPelanggan}',
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.labelSmall,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Perbarui Order Tertunda',
+                                visualDensity: VisualDensity.compact,
+                                icon: const Icon(Icons.edit_outlined, size: 20),
+                                onPressed: () => _perbaruiOrderTertunda(item),
+                              ),
+                              IconButton(
+                                tooltip: 'Hapus Order Tertunda',
+                                visualDensity: VisualDensity.compact,
+                                icon: const Icon(
+                                  Icons.delete_outline,
+                                  size: 20,
+                                ),
+                                onPressed: () => _hapusOrderTertunda(item),
+                              ),
+                            ],
+                          ),
+                        );
+                      }
+
+                      final o = serverSaring[i - tertundaSaring.length];
                       return ListTile(
                         leading: CircleAvatar(
                           child: Text(
